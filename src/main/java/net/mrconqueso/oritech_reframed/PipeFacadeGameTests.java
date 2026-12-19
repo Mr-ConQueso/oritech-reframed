@@ -18,6 +18,9 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import rearth.oritech.init.BlockContent;
@@ -60,11 +63,33 @@ public final class PipeFacadeGameTests {
         helper.assertBlockPresent(BlockContent.FRAMED_ITEM_PIPE, pipe);
         assertSavedFacade(helper, absolutePipe, rotated);
 
-        var wrench = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create", "wrench"));
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(wrench));
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         helper.useBlock(pipe, player);
-        helper.assertTrue(PipeFacade.get(level.getBlockEntity(absolutePipe)) == null, "The Create wrench removes the facade");
-        helper.assertValueEqual(player.getInventory().countItem(Items.OAK_LOG), 1, "The wrench returns the consumed log");
+        helper.assertTrue(PipeFacade.get(level.getBlockEntity(absolutePipe)) != null, "An empty hand alone leaves the facade in place");
+
+        player.setShiftKeyDown(true);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+        helper.useBlock(pipe, player);
+        helper.assertTrue(PipeFacade.get(level.getBlockEntity(absolutePipe)) != null, "Sneaking with a stick leaves the facade in place");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TORCH));
+        boolean create = ModList.get().isLoaded("create");
+        if (!create) {
+            var hit = new BlockHitResult(Vec3.atCenterOf(absolutePipe), Direction.NORTH, absolutePipe, false);
+            var click = CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, absolutePipe, hit);
+            helper.assertValueEqual(click.getUseBlock(), TriState.TRUE, "An offhand torch does not block removal");
+        }
+        helper.useBlock(pipe, player);
+        if (create) {
+            helper.assertTrue(PipeFacade.get(level.getBlockEntity(absolutePipe)) != null, "Create requires the wrench");
+            player.setShiftKeyDown(false);
+            var wrench = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create", "wrench"));
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(wrench));
+            helper.useBlock(pipe, player);
+        }
+        helper.assertTrue(PipeFacade.get(level.getBlockEntity(absolutePipe)) == null, "The facade is removed");
+        helper.assertValueEqual(player.getInventory().countItem(Items.OAK_LOG), 1, "Removal returns the consumed log");
 
         helper.setBlock(pipe, Blocks.AIR);
         helper.setBlock(barrel, Blocks.BARREL);

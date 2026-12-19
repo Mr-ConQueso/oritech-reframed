@@ -1,15 +1,12 @@
 package net.mrconqueso.oritech_reframed;
 
-import com.simibubi.create.content.decoration.copycat.CopycatBlock;
-import com.simibubi.create.content.equipment.wrench.WrenchItem;
-import com.simibubi.create.content.redstone.RoseQuartzLampBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
@@ -23,8 +20,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
-import net.mrconqueso.oritech_reframed.OritechReFramed;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jetbrains.annotations.Nullable;
@@ -41,17 +41,30 @@ public final class PipeFacades {
                     BlockContent.FRAMED_ITEM_PIPE, BlockContent.FRAMED_FLUID_PIPE,
                     BlockContent.FRAMED_ENERGY_PIPE, BlockContent.FRAMED_SUPERCONDUCTOR).build(null));
 
-    private static final ResourceLocation COPYCAT_STEP = ResourceLocation.fromNamespaceAndPath("create", "copycat_step");
-    private static final ResourceLocation COPYCAT_BASE = ResourceLocation.fromNamespaceAndPath("create", "copycat_base");
+    private static final boolean CREATE_LOADED = ModList.get().isLoaded("create");
     private static final List<Property<?>> CYCLE_PROPERTIES = List.of(
             BlockStateProperties.FACING, BlockStateProperties.AXIS, BlockStateProperties.HORIZONTAL_AXIS,
-            BlockStateProperties.LIT, RoseQuartzLampBlock.POWERING);
+            BlockStateProperties.LIT);
 
     private PipeFacades() {}
 
     public static void register(IEventBus bus) {
         BLOCK_ENTITIES.addAlias(ResourceLocation.fromNamespaceAndPath("eotf_space", "pipe_facade"), BLOCK_ENTITY.getId());
         BLOCK_ENTITIES.register(bus);
+        if (!CREATE_LOADED) {
+            NeoForge.EVENT_BUS.addListener(PipeFacades::allowEmptyHandRemoval);
+        }
+    }
+
+    // Sneaking normally bypasses block use even if only the offhand holds an item.
+    private static void allowEmptyHandRemoval(PlayerInteractEvent.RightClickBlock event) {
+        Player player = event.getEntity();
+        if (event.getUseBlock() == TriState.DEFAULT && event.getHand() == InteractionHand.MAIN_HAND
+                && player.isShiftKeyDown() && player.getMainHandItem().isEmpty() && !player.getOffhandItem().isEmpty()
+                && player.mayBuild() && framedPipe(event.getLevel().getBlockState(event.getPos())) != null
+                && PipeFacade.get(event.getLevel().getBlockEntity(event.getPos())) != null) {
+            event.setUseBlock(TriState.TRUE);
+        }
     }
 
     public static @Nullable GenericPipeBlock framedPipe(BlockState state) {
@@ -72,17 +85,17 @@ public final class PipeFacades {
 
     public static boolean canRender(BlockState material) {
         return material.getRenderShape() == RenderShape.MODEL && framedPipe(material) == null
-                && !(material.getBlock() instanceof CopycatBlock)
-                && !BuiltInRegistries.BLOCK.getKey(material.getBlock()).equals(COPYCAT_BASE);
+                && (!CREATE_LOADED || !CreateCompat.isCopycat(material));
     }
 
     public static ItemInteractionResult use(ItemStack stack, BlockState state, Level level, BlockPos pos,
-                                             Player player, BlockHitResult hit) {
+                                             Player player, InteractionHand hand, BlockHitResult hit) {
         if (!player.mayBuild() || framedPipe(state) == null || level.getBlockState(pos) != state) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
-        boolean wrench = stack.getItem() instanceof WrenchItem;
-        if (!wrench && !(stack.getItem() instanceof BlockItem)) {
+        boolean remove = CREATE_LOADED ? CreateCompat.isWrench(stack)
+                : hand == InteractionHand.MAIN_HAND && stack.isEmpty() && player.isShiftKeyDown();
+        if (!remove && !(stack.getItem() instanceof BlockItem)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         BlockEntity entity = level.getBlockEntity(pos);
@@ -90,7 +103,7 @@ public final class PipeFacades {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         PipeFacade facade = PipeFacade.get(entity);
-        if (wrench) {
+        if (remove) {
             if (facade == null) {
                 return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
             }
@@ -104,8 +117,9 @@ public final class PipeFacades {
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
 
-        var copycat = (CopycatBlock) BuiltInRegistries.BLOCK.get(COPYCAT_STEP);
-        BlockState material = copycat.getAcceptedBlockState(level, pos, stack, hit.getDirection());
+        BlockState material = CREATE_LOADED
+                ? CreateCompat.acceptedMaterial(level, pos, stack, hit.getDirection())
+                : standaloneMaterial((BlockItem) stack.getItem(), level, pos, hit.getDirection());
         if (material == null || !canRender(material)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
@@ -135,6 +149,21 @@ public final class PipeFacades {
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
 
+    private static @Nullable BlockState standaloneMaterial(BlockItem item, Level level, BlockPos pos, Direction face) {
+        BlockState material = item.getBlock().defaultBlockState();
+        if (material.hasBlockEntity() || !Block.isShapeFullBlock(material.getShape(level, pos))
+                || material.getCollisionShape(level, pos).isEmpty()) {
+            return null;
+        }
+        Direction.Axis axis = face.getAxis();
+        material = material.trySetValue(BlockStateProperties.FACING, face).trySetValue(BlockStateProperties.AXIS, axis);
+        if (axis.isHorizontal()) {
+            material = material.trySetValue(BlockStateProperties.HORIZONTAL_FACING, face)
+                    .trySetValue(BlockStateProperties.HORIZONTAL_AXIS, axis);
+        }
+        return material;
+    }
+
     private static BlockState cycle(BlockState material) {
         if (material.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             Direction facing = material.getValue(BlockStateProperties.HORIZONTAL_FACING);
@@ -145,7 +174,7 @@ public final class PipeFacades {
                 return material.cycle(property);
             }
         }
-        return material;
+        return CREATE_LOADED ? CreateCompat.cycleLamp(material) : material;
     }
 
     private static void update(BlockEntity entity, @Nullable PipeFacade facade, Level level) {

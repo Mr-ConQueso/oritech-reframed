@@ -20,7 +20,7 @@ abstract class GenericPipeBlockMixin {
     @Inject(method = "useItemOn", at = @At("HEAD"), cancellable = true)
     private void oritechReframed$useFacade(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                      InteractionHand hand, BlockHitResult hit, CallbackInfoReturnable<ItemInteractionResult> cir) {
-        ItemInteractionResult result = PipeFacades.use(stack, state, level, pos, player, hit);
+        ItemInteractionResult result = PipeFacades.use(stack, state, level, pos, player, hand, hit);
         if (result.consumesAction()) {
             cir.setReturnValue(result);
         }

@@ -1,8 +1,6 @@
 package net.mrconqueso.oritech_reframed.client;
 
-import com.simibubi.create.content.decoration.copycat.CopycatModel;
-import com.simibubi.create.foundation.model.BakedModelHelper;
-import com.simibubi.create.foundation.model.BakedQuadHelper;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -10,6 +8,7 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.Block;
@@ -26,6 +25,10 @@ import rearth.oritech.init.BlockContent;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import static net.neoforged.neoforge.client.model.IQuadTransformer.POSITION;
+import static net.neoforged.neoforge.client.model.IQuadTransformer.STRIDE;
+import static net.neoforged.neoforge.client.model.IQuadTransformer.UV0;
 
 final class FramedPipeModel extends BakedModelWrapper<BakedModel> {
     private static final ResourceLocation FRAME = ResourceLocation.fromNamespaceAndPath("oritech", "block/framed_pipe");
@@ -44,11 +47,11 @@ final class FramedPipeModel extends BakedModelWrapper<BakedModel> {
     @Override
     public ModelData getModelData(BlockAndTintGetter world, BlockPos pos, BlockState state, ModelData entityData) {
         ModelData pipeData = super.getModelData(world, pos, state, entityData);
-        BlockState material = entityData.get(CopycatModel.MATERIAL_PROPERTY);
+        BlockState material = entityData.get(PipeFacadeModels.MATERIAL);
         if (material == null) {
             return pipeData;
         }
-        BakedModel model = CopycatModel.getModelOf(material);
+        BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(material);
         ModelData materialData = model.getModelData(world, pos, material, ModelData.EMPTY);
         return pipeData.derive().with(MATERIAL_MODEL, new MaterialModel(material, model, materialData)).build();
     }
@@ -66,8 +69,9 @@ final class FramedPipeModel extends BakedModelWrapper<BakedModel> {
         if (material != null) {
             return material.model().getParticleIcon(material.data());
         }
-        BlockState state = data.get(CopycatModel.MATERIAL_PROPERTY);
-        return state == null ? super.getParticleIcon(data) : CopycatModel.getModelOf(state).getParticleIcon(ModelData.EMPTY);
+        BlockState state = data.get(PipeFacadeModels.MATERIAL);
+        return state == null ? super.getParticleIcon(data)
+                : Minecraft.getInstance().getBlockRenderer().getBlockModel(state).getParticleIcon(ModelData.EMPTY);
     }
 
     @Override
@@ -104,7 +108,7 @@ final class FramedPipeModel extends BakedModelWrapper<BakedModel> {
         Direction.Axis axis = face.getAxis();
         double boundary = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
         for (int vertex = 0; vertex < 4; vertex++) {
-            Vec3 position = BakedQuadHelper.getXYZ(quad.getVertices(), vertex);
+            Vec3 position = position(quad.getVertices(), vertex);
             if (Math.abs(axis.choose(position.x, position.y, position.z) - boundary) > 1e-5) {
                 quads.add(quad);
                 return;
@@ -134,12 +138,46 @@ final class FramedPipeModel extends BakedModelWrapper<BakedModel> {
             case Y -> new AABB(minU, 0, minV, maxU, 1, maxV);
             case Z -> new AABB(minU, minV, 0, maxU, maxV, 1);
         };
-        int[] vertices = BakedModelHelper.cropAndMove(quad.getVertices(), quad.getSprite(), bounds, Vec3.ZERO);
-        Vec3 first = BakedQuadHelper.getXYZ(vertices, 0);
-        Vec3 second = BakedQuadHelper.getXYZ(vertices, 1);
-        Vec3 last = BakedQuadHelper.getXYZ(vertices, 3);
-        if (second.subtract(first).cross(last.subtract(first)).lengthSqr() > 0) {
-            quads.add(BakedQuadHelper.cloneWithCustomGeometry(quad, vertices));
+        int[] source = quad.getVertices();
+        int[] vertices = source.clone();
+        Vec3 origin = position(source, 0);
+        Vec3 edge1 = position(source, 1).subtract(origin);
+        Vec3 edge3 = position(source, 3).subtract(origin);
+        Vec3 normal = edge1.cross(edge3);
+        double areaSquared = normal.lengthSqr();
+        if (areaSquared == 0) {
+            return;
         }
+
+        // Project each clipped corner onto the original face so rotated textures keep their scale.
+        for (int i = 0; i < 4; i++) {
+            Vec3 point = position(source, i);
+            Vec3 clipped = new Vec3(Mth.clamp(point.x, bounds.minX, bounds.maxX),
+                    Mth.clamp(point.y, bounds.minY, bounds.maxY), Mth.clamp(point.z, bounds.minZ, bounds.maxZ));
+            int offset = i * STRIDE;
+            vertices[offset + POSITION] = Float.floatToRawIntBits((float) clipped.x);
+            vertices[offset + POSITION + 1] = Float.floatToRawIntBits((float) clipped.y);
+            vertices[offset + POSITION + 2] = Float.floatToRawIntBits((float) clipped.z);
+            Vec3 delta = clipped.subtract(origin);
+            double a = delta.cross(edge3).dot(normal) / areaSquared;
+            double b = edge1.cross(delta).dot(normal) / areaSquared;
+            for (int uv = UV0; uv <= UV0 + 1; uv++) {
+                float start = Float.intBitsToFloat(source[uv]);
+                double value = start + a * (Float.intBitsToFloat(source[STRIDE + uv]) - start)
+                        + b * (Float.intBitsToFloat(source[3 * STRIDE + uv]) - start);
+                vertices[offset + uv] = Float.floatToRawIntBits((float) value);
+            }
+        }
+        Vec3 first = position(vertices, 0);
+        if (position(vertices, 1).subtract(first).cross(position(vertices, 3).subtract(first)).lengthSqr() > 0) {
+            quads.add(new BakedQuad(vertices, quad.getTintIndex(), quad.getDirection(), quad.getSprite(),
+                    quad.isShade(), quad.hasAmbientOcclusion()));
+        }
+    }
+
+    private static Vec3 position(int[] vertices, int index) {
+        int offset = index * STRIDE + POSITION;
+        return new Vec3(Float.intBitsToFloat(vertices[offset]), Float.intBitsToFloat(vertices[offset + 1]),
+                Float.intBitsToFloat(vertices[offset + 2]));
     }
 }

@@ -1,9 +1,9 @@
 package net.mrconqueso.oritech_reframed.client;
 
-import com.simibubi.create.content.decoration.copycat.CopycatModel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.mrconqueso.oritech_reframed.OritechReFramed;
 import net.mrconqueso.oritech_reframed.PipeFacades;
 import net.neoforged.api.distmarker.Dist;
@@ -11,9 +11,12 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.neoforge.client.model.data.ModelProperty;
 
 @EventBusSubscriber(modid = OritechReFramed.MODID, value = Dist.CLIENT)
 public final class PipeFacadeModels {
+    public static final ModelProperty<BlockState> MATERIAL = new ModelProperty<>();
+
     private PipeFacadeModels() {}
 
     @SubscribeEvent
@@ -36,7 +39,7 @@ public final class PipeFacadeModels {
             if (world == null || pos == null) {
                 return -1;
             }
-            var material = world.getModelData(pos).get(CopycatModel.MATERIAL_PROPERTY);
+            var material = world.getModelData(pos).get(MATERIAL);
             return material == null ? -1 : Minecraft.getInstance().getBlockColors().getColor(material, world, pos, tint);
         }, framedPipes);
     }

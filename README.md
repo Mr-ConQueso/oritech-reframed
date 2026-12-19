@@ -1,7 +1,16 @@
 # Oritech ReFramed
 
-Apply Create-style facades to Oritech's framed item, fluid, energy, and superconductor pipes. Right-click a framed pipe with a compatible block to apply it. Click again with the same block to cycle the material's orientation when supported. Use Create's wrench to remove the facade. The original pipe connections stay visible.
+Cover Oritech's framed item, fluid, energy, and superconductor pipes while keeping their connections visible. Right-click a framed pipe with a compatible block to apply it. Right-click again with the same block to cycle supported orientations.
 
-Install the ReFramed JAR on the client and server alongside NeoForge 21.1.268 or newer for Minecraft 1.21.1, Oritech 1.2.14, Create 6.0.10, and their dependencies. Facades saved by EOTF: Space are loaded automatically.
+- **Without Create**, Shift-right-click the pipe with an empty main hand to remove the facade.
+- **With Create**, right-click the pipe with Create's Wrench to remove the facade.
 
-From this directory, run `./gradlew build` and `./gradlew runGameTestServer`. The built mod is in `build/libs/`.
+In Survival, removal returns the block. Facades saved by EOTF: Space are loaded automatically.
+
+## Installation
+
+Install ReFramed and Oritech 1.2.14 with its dependencies on the client and server for Minecraft 1.21.1 with NeoForge 21.1.268 or newer. **Create is optional and recommended** for its Copycat material rules and Wrench. If you use it, install Create 6.0.10 or a later 6.0.x release on both sides.
+
+## Development
+
+Run `./gradlew build` to produce the mod in `build/libs/`. Run `./gradlew runGameTestServer` without Create and `./gradlew runGameTestServer -PwithCreate=true` to test the integration.

@@ -100,9 +100,11 @@ dependencies {
     compileOnly("${create}:slim") {
         transitive = false
     }
-    // The full Create JAR bundles its runtime libraries.
-    localRuntime(create) {
-        transitive = false
+    if (providers.gradleProperty("withCreate").getOrElse("false").toBoolean()) {
+        // The full Create JAR bundles its runtime libraries.
+        localRuntime(create) {
+            transitive = false
+        }
     }
 }
 

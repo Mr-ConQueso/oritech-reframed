@@ -15,11 +15,11 @@ displayName="${mod_name}" #mandatory
 
 authors="Mr.ConQueso"
 
-description="Create-style block facades for Oritech's framed pipes."
+description="Block facades for Oritech's framed pipes with optional Create integration."
 
 [[mixins]]
 config="${mod_id}.mixins.json"
-requiredMods=["oritech", "create"]
+requiredMods=["oritech"]
 
 [[dependencies.${mod_id}]] #optional
     modId="neoforge" #mandatory
@@ -44,7 +44,7 @@ requiredMods=["oritech", "create"]
 
 [[dependencies.${mod_id}]]
     modId="create"
-    type="required"
+    type="optional"
     versionRange="[6.0.10,6.1)"
     ordering="AFTER"
     side="BOTH"
