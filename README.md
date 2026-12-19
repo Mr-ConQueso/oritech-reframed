@@ -5,11 +5,11 @@ Cover Oritech's framed item, fluid, energy, and superconductor pipes while keepi
 - **Without Create**, Shift-right-click the pipe with an empty main hand to remove the facade.
 - **With Create**, right-click the pipe with Create's Wrench to remove the facade.
 
-In Survival, removal returns the block. Facades saved by EOTF: Space are loaded automatically.
+In Survival, removal returns the block.
 
 ## Installation
 
-Install ReFramed and Oritech 1.2.14 with its dependencies on the client and server for Minecraft 1.21.1 with NeoForge 21.1.268 or newer. **Create is optional and recommended** for its Copycat material rules and Wrench. If you use it, install Create 6.0.10 or a later 6.0.x release on both sides.
+Install Reframed and Oritech 1.2.14 with its dependencies on the client and server for Minecraft 1.21.1 with NeoForge 21.1.268 or newer. **Create is optional and recommended** for its Copycat material rules and Wrench. If you use it, install Create 6.0.10 or a later 6.0.x release on both sides.
 
 ## Development
 
