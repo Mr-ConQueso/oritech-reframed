@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "net.mrconqueso.oritech_reframed.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "FramedPipeBlockMixin",
+    "GenericPipeBlockMixin",
+    "PipeFacadeChunkMixin",
+    "PipeFacadePistonMixin",
+    "PipeInterfaceEntityMixin"
+  ],
+  "client": [
+    "PipeFacadeAppearanceMixin",
+    "PipeFacadeModelDataMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
